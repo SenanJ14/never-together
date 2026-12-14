@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Never Together</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  * { box-sizing: border-box; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: #0f1419; color: #e7e9ea; margin: 0; padding: 16px; line-height: 1.4;
+  }
+  h1 { text-align: center; color: #1d9bf0; margin-bottom: 4px; }
+  .subtitle { text-align: center; color: #71767b; margin: 0 0 16px; font-size: 0.9em; }
+  .container { max-width: 1000px; margin: 0 auto; }
+  .stats { display: flex; justify-content: space-around; background: #16181c; padding: 10px; border-radius: 12px; margin-bottom: 12px; font-weight: bold; }
+  .lives { color: #f4212e; } .score { color: #00ba7c; }
+  .constraints { background: #16181c; padding: 8px 12px; border-radius: 10px; margin-bottom: 12px; font-size: 0.9em; }
+  .constraints span { color: #f4212e; font-weight: bold; }
+  .search-box { width: 100%; padding: 12px 16px; font-size: 16px; border: none; border-radius: 20px; background: #202327; color: white; margin-bottom: 8px; }
+  .search-box:focus { outline: 2px solid #1d9bf0; }
+  .results { max-height: 180px; overflow-y: auto; background: #16181c; border-radius: 10px; margin-bottom: 16px; }
+  .result-item { padding: 8px 12px; cursor: pointer; border-bottom: 1px solid #2f3336; }
+  .result-item:hover { background: #1d1f23; }
+  .result-item small { color: #71767b; }
+  .pitch { background: linear-gradient(#1a5c2a, #1e6b32); border: 3px solid #fff; border-radius: 8px; padding: 12px; margin-bottom: 16px; min-height: 340px; }
+  .formation-row { display: flex; justify-content: space-around; margin: 8px 0; }
+  .slot { background: rgba(0,0,0,0.4); border: 2px dashed #aaa; border-radius: 8px; width: 110px; min-height: 72px; padding: 6px; text-align: center; font-size: 0.75em; }
+  .slot.filled { background: rgba(29,155,240,0.3); border-style: solid; border-color: #1d9bf0; }
+  .slot .pos-label { color: #ccc; font-size: 0.7em; }
+  .slot .player-name { font-weight: bold; font-size: 0.85em; }
+  .message { padding: 10px; border-radius: 10px; margin-bottom: 12px; text-align: center; }
+  .error { background: #3d1f23; color: #f4212e; }
+  .success { background: #1a3d2a; color: #00ba7c; }
+  .info { background: #1d2a3a; color: #1d9bf0; }
+  button { background: #1d9bf0; color: white; border: none; padding: 12px 24px; border-radius: 20px; font-size: 16px; cursor: pointer; width: 100%; font-weight: bold; }
+  button:hover { background: #1a8cd8; }
+  .hidden { display: none; }
+  .result-screen { text-align: center; }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>Never Together</h1>
+  <p class="subtitle">Build a 4-4-2 — no players who overlapped at club or country</p>
+  <div class="stats">
+    <div>Lives: <span class="lives" id="lives">3</span></div>
+    <div>Players: <span id="count">0</span>/11</div>
+    <div>Score: <span class="score" id="score">0</span></div>
+  </div>
+  <div class="constraints" id="constraints"></div>
+  <div id="game">
+    <input type="text" class="search-box" id="search" placeholder="Search player..." autocomplete="off">
+    <div class="results" id="results"></div>
+    <div id="message"></div>
+    <div class="pitch" id="pitch"></div>
+    <button onclick="finishGame()">Finish Team</button>
+  </div>
+  <div id="resultScreen" class="result-screen hidden">
+    <h2>Team Complete</h2>
+    <div id="finalMessage"></div>
+    <div id="finalTeam" style="margin:16px 0;"></div>
+    <button onclick="resetGame()">Play Again</button>
+  </div>
+</div>
+<script>
+const players = [
+  {id:1,name:"Lionel Messi",country:"Argentina",rating:94,pos:"RW",clubs:[{name:"Barcelona",from:2004,to:2021},{name:"PSG",from:2021,to:2023},{name:"Inter Miami",from:2023,to:2026}]},
+  {id:2,name:"Cristiano Ronaldo",country:"Portugal",rating:92,pos:"ST",clubs:[{name:"Sporting",from:2002,to:2003},{name:"Man Utd",from:2003,to:2009},{name:"Real Madrid",from:2009,to:2018},{name:"Juventus",from:2018,to:2021},{name:"Man Utd",from:2021,to:2022},{name:"Al Nassr",from:2023,to:2026}]},
+  {id:3,name:"Neymar",country:"Brazil",rating:89,pos:"LW",clubs:[{name:"Santos",from:2009,to:2013},{name:"Barcelona",from:2013,to:2017},{name:"PSG",from:2017,to:2023},{name:"Al Hilal",from:2023,to:2025}]},
+  {id:4,name:"Kylian Mbappé",country:"France",rating:91,pos:"ST",clubs:[{name:"Monaco",from:2015,to:2017},{name:"PSG",from:2017,to:2024},{name:"Real Madrid",from:2024,to:2026}]},
+  {id:5,name:"Erling Haaland",country:"Norway",rating:91,pos:"ST",clubs:[{name:"Molde",from:2017,to:2019},{name:"RB Salzburg",from:2019,to:2020},{name:"Dortmund",from:2020,to:2022},{name:"Man City",from:2022,to:2026}]},
+  {id:6,name:"Kevin De Bruyne",country:"Belgium",rating:90,pos:"CM",clubs:[{name:"Genk",from:2008,to:2012},{name:"Chelsea",from:2012,to:2014},{name:"Wolfsburg",from:2014,to:2015},{name:"Man City",from:2015,to:2026}]},
+  {id:7,name:"Mohamed Salah",country:"Egypt",rating:89,pos:"RW",clubs:[{name:"Basel",from:2012,to:2014},{name:"Chelsea",from:2014,to:2016},{name:"Fiorentina",from:2015,to:2015},{name:"Roma",from:2015,to:2017},{name:"Liverpool",from:2017,to:2026}]},
+  {id:8,name:"Virgil van Dijk",country:"Netherlands",rating:89,pos:"CB",clubs:[{name:"Groningen",from:2011,to:2013},{name:"Celtic",from:2013,to:2015},{name:"Southampton",from:2015,to:2018},{name:"Liverpool",from:2018,to:2026}]},
+  {id:9,name:"Luka Modrić",country:"Croatia",rating:88,pos:"CM",clubs:[{name:"Dinamo Zagreb",from:2003,to:2008},{name:"Tottenham",from:2008,to:2012},{name:"Real Madrid",from:2012,to:2026}]},
+  {id:10,name:"Robert Lewandowski",country:"Poland",rating:89,pos:"ST",clubs:[{name:"Dortmund",from:2010,to:2014},{name:"Bayern Munich",from:2014,to:2022},{name:"Barcelona",from:2022,to:2026}]},
+  {id:11,name:"Harry Kane",country:"England",rating:90,pos:"ST",clubs:[{name:"Tottenham",from:2011,to:2023},{name:"Bayern Munich",from:2023,to:2026}]},
+  {id:12,name:"Jude Bellingham",country:"England",rating:88,pos:"CM",clubs:[{name:"Birmingham",from:2019,to:2020},{name:"Dortmund",from:2020,to:2023},{name:"Real Madrid",from:2023,to:2026}]},
+  {id:13,name:"Vinícius Jr",country:"Brazil",rating:89,pos:"LW",clubs:[{name:"Flamengo",from:2017,to:2018},{name:"Real Madrid",from:2018,to:2026}]},
+  {id:14,name:"Joshua Kimmich",country:"Germany",rating:88,pos:"DM",clubs:[{name:"RB Leipzig",from:2013,to:2015},{name:"Bayern Munich",from:2015,to:2026}]},
+  {id:15,name:"Thomas Müller",country:"Germany",rating:85,pos:"AM",clubs:[{name:"Bayern Munich",from:2008,to:2026}]},
+  {id:16,name:"Manuel Neuer",country:"Germany",rating:87,pos:"GK",clubs:[{name:"Schalke",from:2006,to:2011},{name:"Bayern Munich",from:2011,to:2026}]},
+  {id:17,name:"John Terry",country:"England",rating:86,pos:"CB",clubs:[{name:"Chelsea",from:1998,to:2017}]},
+  {id:18,name:"Cole Palmer",country:"England",rating:86,pos:"AM",clubs:[{name:"Man City",from:2020,to:2023},{name:"Chelsea",from:2023,to:2026}]},
+  {id:19,name:"Frank Lampard",country:"England",rating:87,pos:"CM",clubs:[{name:"West Ham",from:1995,to:2001},{name:"Chelsea",from:2001,to:2014},{name:"Man City",from:2014,to:2015}]},
+  {id:20,name:"Didier Drogba",country:"Ivory Coast",rating:88,pos:"ST",clubs:[{name:"Marseille",from:2003,to:2004},{name:"Chelsea",from:2004,to:2012},{name:"Chelsea",from:2014,to:2015}]},
+  {id:21,name:"Petr Čech",country:"Czech Republic",rating:88,pos:"GK",clubs:[{name:"Chelsea",from:2004,to:2015},{name:"Arsenal",from:2015,to:2019}]},
+  {id:22,name:"Ashley Cole",country:"England",rating:85,pos:"LB",clubs:[{name:"Arsenal",from:1999,to:2006},{name:"Chelsea",from:2006,to:2014}]},
+  {id:23,name:"Cesc Fàbregas",country:"Spain",rating:86,pos:"CM",clubs:[{name:"Arsenal",from:2003,to:2011},{name:"Barcelona",from:2011,to:2014},{name:"Chelsea",from:2014,to:2019}]},
+  {id:24,name:"Eden Hazard",country:"Belgium",rating:88,pos:"LW",clubs:[{name:"Lille",from:2007,to:2012},{name:"Chelsea",from:2012,to:2019},{name:"Real Madrid",from:2019,to:2023}]},
+  {id:25,name:"Thibaut Courtois",country:"Belgium",rating:89,pos:"GK",clubs:[{name:"Genk",from:2009,to:2011},{name:"Chelsea",from:2011,to:2018},{name:"Atletico Madrid",from:2011,to:2014},{name:"Real Madrid",from:2018,to:2026}]},
+  {id:26,name:"Sergio Ramos",country:"Spain",rating:86,pos:"CB",clubs:[{name:"Sevilla",from:2004,to:2005},{name:"Real Madrid",from:2005,to:2021},{name:"PSG",from:2021,to:2023}]},
+  {id:27,name:"Karim Benzema",country:"France",rating:88,pos:"ST",clubs:[{name:"Lyon",from:2004,to:2009},{name:"Real Madrid",from:2009,to:2023},{name:"Al Ittihad",from:2023,to:2025}]},
+  {id:28,name:"Luka Modrić",country:"Croatia",rating:88,pos:"CM",clubs:[{name:"Tottenham",from:2008,to:2012},{name:"Real Madrid",from:2012,to:2026}]},
+  {id:29,name:"Toni Kroos",country:"Germany",rating:88,pos:"CM",clubs:[{name:"Bayern Munich",from:2007,to:2014},{name:"Real Madrid",from:2014,to:2024}]},
+  {id:30,name:"Casemiro",country:"Brazil",rating:86,pos:"DM",clubs:[{name:"São Paulo",from:2010,to:2013},{name:"Real Madrid",from:2013,to:2022},{name:"Man Utd",from:2022,to:2026}]},
+  {id:31,name:"Raphael Varane",country:"France",rating:85,pos:"CB",clubs:[{name:"Lens",from:2010,to:2011},{name:"Real Madrid",from:2011,to:2021},{name:"Man Utd",from:2021,to:2024}]},
+  {id:32,name:"Gareth Bale",country:"Wales",rating:86,pos:"RW",clubs:[{name:"Tottenham",from:2007,to:2013},{name:"Real Madrid",from:2013,to:2022}]},
+  {id:33,name:"Marcelo",country:"Brazil",rating:85,pos:"LB",clubs:[{name:"Real Madrid",from:2007,to:2022},{name:"Fluminense",from:2022,to:2023}]},
+  {id:34,name:"Dani Carvajal",country:"Spain",rating:84,pos:"RB",clubs:[{name:"Real Madrid",from:2013,to:2026}]},
+  {id:35,name:"Keylor Navas",country:"Costa Rica",rating:84,pos:"GK",clubs:[{name:"Levante",from:2011,to:2014},{name:"Real Madrid",from:2014,to:2019},{name:"PSG",from:2019,to:2023}]},
+  {id:36,name:"Xavi",country:"Spain",rating:90,pos:"CM",clubs:[{name:"Barcelona",from:1998,to:2015},{name:"Al Sadd",from:2015,to:2019}]},
+  {id:37,name:"Andrés Iniesta",country:"Spain",rating:90,pos:"AM",clubs:[{name:"Barcelona",from:2002,to:2018},{name:"Vissel Kobe",from:2018,to:2023}]},
+  {id:38,name:"Sergio Busquets",country:"Spain",rating:87,pos:"DM",clubs:[{name:"Barcelona",from:2008,to:2023},{name:"Inter Miami",from:2023,to:2026}]},
+  {id:39,name:"Gerard Piqué",country:"Spain",rating:85,pos:"CB",clubs:[{name:"Man Utd",from:2004,to:2008},{name:"Barcelona",from:2008,to:2022}]},
+  {id:40,name:"Jordi Alba",country:"Spain",rating:83,pos:"LB",clubs:[{name:"Valencia",from:2008,to:2012},{name:"Barcelona",from:2012,to:2023}]},
+  {id:41,name:"Dani Alves",country:"Brazil",rating:84,pos:"RB",clubs:[{name:"Sevilla",from:2002,to:2008},{name:"Barcelona",from:2008,to:2016},{name:"Juventus",from:2016,to:2017},{name:"PSG",from:2017,to:2019}]},
+  {id:42,name:"Luis Suárez",country:"Uruguay",rating:89,pos:"ST",clubs:[{name:"Ajax",from:2007,to:2011},{name:"Liverpool",from:2011,to:2014},{name:"Barcelona",from:2014,to:2020},{name:"Atletico Madrid",from:2020,to:2022}]},
+  {id:43,name:"Philippe Coutinho",country:"Brazil",rating:84,pos:"AM",clubs:[{name:"Inter",from:2010,to:2013},{name:"Liverpool",from:2013,to:2018},{name:"Barcelona",from:2018,to:2022},{name:"Bayern Munich",from:2019,to:2020},{name:"Aston Villa",from:2022,to:2023}]},
+  {id:44,name:"Ivan Rakitić",country:"Croatia",rating:84,pos:"CM",clubs:[{name:"Sevilla",from:2011,to:2014},{name:"Barcelona",from:2014,to:2020},{name:"Sevilla",from:2020,to:2023}]},
+  {id:45,name:"Marc-André ter Stegen",country:"Germany",rating:86,pos:"GK",clubs:[{name:"Borussia Mönchengladbach",from:2011,to:2014},{name:"Barcelona",from:2014,to:2026}]},
+  {id:46,name:"Frenkie de Jong",country:"Netherlands",rating:85,pos:"CM",clubs:[{name:"Ajax",from:2016,to:2019},{name:"Barcelona",from:2019,to:2026}]},
+  {id:47,name:"Pedri",country:"Spain",rating:86,pos:"CM",clubs:[{name:"Barcelona",from:2020,to:2026}]},
+  {id:48,name:"Gavi",country:"Spain",rating:85,pos:"CM",clubs:[{name:"Barcelona",from:2021,to:2026}]},
+  {id:49,name:"Ronald Araújo",country:"Uruguay",rating:84,pos:"CB",clubs:[{name:"Barcelona",from:2019,to:2026}]},
+  {id:50,name:"Jules Koundé",country:"France",rating:84,pos:"CB",clubs:[{name:"Bordeaux",from:2017,to:2019},{name:"Sevilla",from:2019,to:2022},{name:"Barcelona",from:2022,to:2026}]},
+  {id:51,name:"Raphinha",country:"Brazil",rating:83,pos:"RW",clubs:[{name:"Sporting",from:2018,to:2019},{name:"Rennes",from:2019,to:2020},{name:"Leeds",from:2020,to:2022},{name:"Barcelona",from:2022,to:2026}]},
+  {id:52,name:"Robert Lewandowski",country:"Poland",rating:89,pos:"ST",clubs:[{name:"Dortmund",from:2010,to:2014},{name:"Bayern Munich",from:2014,to:2022},{name:"Barcelona",from:2022,to:2026}]},
+  {id:53,name:"Antoine Griezmann",country:"France",rating:87,pos:"AM",clubs:[{name:"Real Sociedad",from:2009,to:2014},{name:"Atletico Madrid",from:2014,to:2019},{name:"Barcelona",from:2019,to:2021},{name:"Atletico Madrid",from:2021,to:2026}]},
+  {id:54,name:"Jan Oblak",country:"Slovenia",rating:88,pos:"GK",clubs:[{name:"Benfica",from:2010,to:2014},{name:"Atletico Madrid",from:2014,to:2026}]},
+  {id:55,name:"Koke",country:"Spain",rating:84,pos:"CM",clubs:[{name:"Atletico Madrid",from:2009,to:2026}]},
+  {id:56,name:"Saúl Ñíguez",country:"Spain",rating:81,pos:"CM",clubs:[{name:"Atletico Madrid",from:2012,to:2026}]},
+  {id:57,name:"Diego Godín",country:"Uruguay",rating:84,pos:"CB",clubs:[{name:"Atletico Madrid",from:2010,to:2019},{name:"Inter",from:2019,to:2020}]},
+  {id:58,name:"José María Giménez",country:"Uruguay",rating:83,pos:"CB",clubs:[{name:"Atletico Madrid",from:2013,to:2026}]},
+  {id:59,name:"Marcos Llorente",country:"Spain",rating:82,pos:"CM",clubs:[{name:"Real Madrid",from:2015,to:2019},{name:"Atletico Madrid",from:2019,to:2026}]},
+  {id:60,name:"Álvaro Morata",country:"Spain",rating:82,pos:"ST",clubs:[{name:"Real Madrid",from:2010,to:2016},{name:"Juventus",from:2014,to:2016},{name:"Chelsea",from:2017,to:2020},{name:"Atletico Madrid",from:2020,to:2024}]},
+  {id:61,name:"Zinedine Zidane",country:"France",rating:94,pos:"AM",clubs:[{name:"Cannes",from:1989,to:1992},{name:"Bordeaux",from:1992,to:1996},{name:"Juventus",from:1996,to:2001},{name:"Real Madrid",from:2001,to:2006}]},
+  {id:62,name:"Thierry Henry",country:"France",rating:92,pos:"ST",clubs:[{name:"Monaco",from:1994,to:1999},{name:"Juventus",from:1999,to:1999},{name:"Arsenal",from:1999,to:2007},{name:"Barcelona",from:2007,to:2010}]},
+  {id:63,name:"Ronaldinho",country:"Brazil",rating:93,pos:"AM",clubs:[{name:"Grêmio",from:1998,to:2001},{name:"PSG",from:2001,to:2003},{name:"Barcelona",from:2003,to:2008},{name:"Milan",from:2008,to:2011}]},
+  {id:64,name:"Ronaldo Nazário",country:"Brazil",rating:95,pos:"ST",clubs:[{name:"PSV",from:1994,to:1996},{name:"Barcelona",from:1996,to:1997},{name:"Inter",from:1997,to:2002},{name:"Real Madrid",from:2002,to:2007},{name:"Milan",from:2007,to:2008}]},
+  {id:65,name:"Paolo Maldini",country:"Italy",rating:93,pos:"CB",clubs:[{name:"Milan",from:1985,to:2009}]},
+  {id:66,name:"Andrea Pirlo",country:"Italy",rating:90,pos:"DM",clubs:[{name:"Brescia",from:1995,to:1998},{name:"Inter",from:1998,to:2001},{name:"Milan",from:2001,to:2011},{name:"Juventus",from:2011,to:2015}]},
+  {id:67,name:"Francesco Totti",country:"Italy",rating:88,pos:"AM",clubs:[{name:"Roma",from:1993,to:2017}]},
+  {id:68,name:"Gianluigi Buffon",country:"Italy",rating:92,pos:"GK",clubs:[{name:"Parma",from:1995,to:2001},{name:"Juventus",from:2001,to:2018},{name:"PSG",from:2018,to:2019},{name:"Juventus",from:2019,to:2021}]},
+  {id:69,name:"Alessandro Del Piero",country:"Italy",rating:89,pos:"ST",clubs:[{name:"Juventus",from:1993,to:2012}]},
+  {id:70,name:"Gianluca Zambrotta",country:"Italy",rating:84,pos:"RB",clubs:[{name:"Juventus",from:1999,to:2006},{name:"Barcelona",from:2006,to:2008},{name:"Milan",from:2008,to:2012}]},
+  {id:71,name:"Fabio Cannavaro",country:"Italy",rating:88,pos:"CB",clubs:[{name:"Parma",from:1995,to:2002},{name:"Inter",from:2002,to:2004},{name:"Juventus",from:2004,to:2006},{name:"Real Madrid",from:2006,to:2009}]},
+  {id:72,name:"Kaká",country:"Brazil",rating:90,pos:"AM",clubs:[{name:"São Paulo",from:2001,to:2003},{name:"Milan",from:2003,to:2009},{name:"Real Madrid",from:2009,to:2013},{name:"Milan",from:2013,to:2014}]},
+  {id:73,name:"Andriy Shevchenko",country:"Ukraine",rating:87,pos:"ST",clubs:[{name:"Dynamo Kyiv",from:1994,to:1999},{name:"Milan",from:1999,to:2006},{name:"Chelsea",from:2006,to:2009},{name:"Milan",from:2008,to:2009}]},
+  {id:74,name:"Clarence Seedorf",country:"Netherlands",rating:86,pos:"CM",clubs:[{name:"Ajax",from:1992,to:1995},{name:"Sampdoria",from:1995,to:1996},{name:"Real Madrid",from:1996,to:2000},{name:"Inter",from:2000,to:2002},{name:"Milan",from:2002,to:2012}]},
+  {id:75,name:"Alessandro Nesta",country:"Italy",rating:88,pos:"CB",clubs:[{name:"Lazio",from:1993,to:2002},{name:"Milan",from:2002,to:2012}]},
+  {id:76,name:"Dida",country:"Brazil",rating:85,pos:"GK",clubs:[{name:"Milan",from:2000,to:2010}]},
+  {id:77,name:"Cafu",country:"Brazil",rating:86,pos:"RB",clubs:[{name:"Roma",from:1997,to:2003},{name:"Milan",from:2003,to:2008}]},
+  {id:78,name:"Patrick Vieira",country:"France",rating:86,pos:"DM",clubs:[{name:"Arsenal",from:1996,to:2005},{name:"Juventus",from:2005,to:2006},{name:"Inter",from:2006,to:2010}]},
+  {id:79,name:"Dennis Bergkamp",country:"Netherlands",rating:88,pos:"ST",clubs:[{name:"Ajax",from:1986,to:1993},{name:"Inter",from:1993,to:1995},{name:"Arsenal",from:1995,to:2006}]},
+  {id:80,name:"Thierry Henry",country:"France",rating:92,pos:"ST",clubs:[{name:"Monaco",from:1994,to:1999},{name:"Arsenal",from:1999,to:2007},{name:"Barcelona",from:2007,to:2010}]},
+  {id:81,name:"Robert Pirès",country:"France",rating:85,pos:"LW",clubs:[{name:"Marseille",from:1998,to:2000},{name:"Arsenal",from:2000,to:2006}]},
+  {id:82,name:"Fredrik Ljungberg",country:"Sweden",rating:83,pos:"RW",clubs:[{name:"Arsenal",from:1998,to:2007}]},
+  {id:83,name:"Sol Campbell",country:"England",rating:85,pos:"CB",clubs:[{name:"Tottenham",from:1992,to:2001},{name:"Arsenal",from:2001,to:2006},{name:"Portsmouth",from:2006,to:2009}]},
+  {id:84,name:"Kolo Touré",country:"Ivory Coast",rating:82,pos:"CB",clubs:[{name:"Arsenal",from:2002,to:2009},{name:"Man City",from:2009,to:2013},{name:"Liverpool",from:2013,to:2016}]},
+  {id:85,name:"Lauren",country:"Cameroon",rating:81,pos:"RB",clubs:[{name:"Arsenal",from:2000,to:2007}]},
+  {id:86,name:"Jens Lehmann",country:"Germany",rating:84,pos:"GK",clubs:[{name:"Dortmund",from:1998,to:2003},{name:"Arsenal",from:2003,to:2008}]},
+  {id:87,name:"Steven Gerrard",country:"England",rating:88,pos:"CM",clubs:[{name:"Liverpool",from:1998,to:2015},{name:"LA Galaxy",from:2015,to:2016}]},
+  {id:88,name:"Fernando Torres",country:"Spain",rating:86,pos:"ST",clubs:[{name:"Atletico Madrid",from:2001,to:2007},{name:"Liverpool",from:2007,to:2011},{name:"Chelsea",from:2011,to:2015},{name:"Milan",from:2014,to:2015}]},
+  {id:89,name:"Xabi Alonso",country:"Spain",rating:87,pos:"DM",clubs:[{name:"Real Sociedad",from:1999,to:2004},{name:"Liverpool",from:2004,to:2009},{name:"Real Madrid",from:2009,to:2014},{name:"Bayern Munich",from:2014,to:2017}]},
+  {id:90,name:"Javier Mascherano",country:"Argentina",rating:84,pos:"DM",clubs:[{name:"River Plate",from:2003,to:2005},{name:"Liverpool",from:2007,to:2010},{name:"Barcelona",from:2010,to:2018}]},
+  {id:91,name:"Pepe Reina",country:"Spain",rating:84,pos:"GK",clubs:[{name:"Barcelona",from:2000,to:2002},{name:"Villarreal",from:2002,to:2005},{name:"Liverpool",from:2005,to:2013},{name:"Napoli",from:2013,to:2014}]},
+  {id:92,name:"Jamie Carragher",country:"England",rating:83,pos:"CB",clubs:[{name:"Liverpool",from:1996,to:2013}]},
+  {id:93,name:"Sami Hyypiä",country:"Finland",rating:84,pos:"CB",clubs:[{name:"Liverpool",from:1999,to:2009}]},
+  {id:94,name:"John Arne Riise",country:"Norway",rating:81,pos:"LB",clubs:[{name:"Monaco",from:1998,to:2001},{name:"Liverpool",from:2001,to:2008}]},
+  {id:95,name:"Dirk Kuyt",country:"Netherlands",rating:82,pos:"ST",clubs:[{name:"Feyenoord",from:2003,to:2006},{name:"Liverpool",from:2006,to:2012}]},
+  {id:96,name:"Ryan Giggs",country:"Wales",rating:88,pos:"LW",clubs:[{name:"Man Utd",from:1990,to:2014}]},
+  {id:97,name:"Paul Scholes",country:"England",rating:87,pos:"CM",clubs:[{name:"Man Utd",from:1994,to:2013}]},
+  {id:98,name:"Wayne Rooney",country:"England",rating:87,pos:"ST",clubs:[{name:"Everton",from:2002,to:2004},{name:"Man Utd",from:2004,to:2017},{name:"Everton",from:2017,to:2018}]},
+  {id:99,name:"Rio Ferdinand",country:"England",rating:86,pos:"CB",clubs:[{name:"West Ham",from:1996,to:2000},{name:"Leeds",from:2000,to:2002},{name:"Man Utd",from:2002,to:2014},{name:"QPR",from:2014,to:2015}]},
+  {id:100,name:"Nemanja Vidić",country:"Serbia",rating:86,pos:"CB",clubs:[{name:"Man Utd",from:2006,to:2014}]},
+  {id:101,name:"Patrice Evra",country:"France",rating:84,pos:"LB",clubs:[{name:"Monaco",from:1999,to:2006},{name:"Man Utd",from:2006,to:2014},{name:"Juventus",from:2014,to:2017}]},
+  {id:102,name:"Edwin van der Sar",country:"Netherlands",rating:88,pos:"GK",clubs:[{name:"Ajax",from:1990,to:1999},{name:"Juventus",from:1999,to:2001},{name:"Fulham",from:2001,to:2005},{name:"Man Utd",from:2005,to:2011}]},
+  {id:103,name:"Gary Neville",country:"England",rating:84,pos:"RB",clubs:[{name:"Man Utd",from:1992,to:2011}]},
+  {id:104,name:"Carlos Tevez",country:"Argentina",rating:85,pos:"ST",clubs:[{name:"Boca Juniors",from:2001,to:2004},{name:"Man Utd",from:2007,to:2009},{name:"Man City",from:2009,to:2013},{name:"Juventus",from:2013,to:2015}]},
+  {id:105,name:"Dimitar Berbatov",country:"Bulgaria",rating:84,pos:"ST",clubs:[{name:"Tottenham",from:2006,to:2008},{name:"Man Utd",from:2008,to:2012}]},
+  {id:106,name:"Michael Carrick",country:"England",rating:83,pos:"CM",clubs:[{name:"West Ham",from:1999,to:2004},{name:"Tottenham",from:2004,to:2006},{name:"Man Utd",from:2006,to:2018}]},
+  {id:107,name:"David Beckham",country:"England",rating:86,pos:"RM",clubs:[{name:"Man Utd",from:1992,to:2003},{name:"Real Madrid",from:2003,to:2007},{name:"LA Galaxy",from:2007,to:2012},{name:"Milan",from:2009,to:2010},{name:"PSG",from:2013,to:2013}]},
+  {id:108,name:"Ruud van Nistelrooy",country:"Netherlands",rating:87,pos:"ST",clubs:[{name:"PSV",from:1998,to:2001},{name:"Man Utd",from:2001,to:2006},{name:"Real Madrid",from:2006,to:2010}]},
+  {id:109,name:"Ole Gunnar Solskjær",country:"Norway",rating:82,pos:"ST",clubs:[{name:"Man Utd",from:1996,to:2007}]},
+  {id:110,name:"Roy Keane",country:"Ireland",rating:87,pos:"CM",clubs:[{name:"Nottingham Forest",from:1990,to:1993},{name:"Man Utd",from:1993,to:2005}]},
+  {id:111,name:"Peter Schmeichel",country:"Denmark",rating:90,pos:"GK",clubs:[{name:"Man Utd",from:1991,to:1999},{name:"Sporting",from:1999,to:2001}]},
+  {id:112,name:"Eric Cantona",country:"France",rating:88,pos:"ST",clubs:[{name:"Leeds",from:1992,to:1992},{name:"Man Utd",from:1992,to:1997}]},
+  {id:113,name:"Andy Cole",country:"England",rating:83,pos:"ST",clubs:[{name:"Newcastle",from:1993,to:1995},{name:"Man Utd",from:1995,to:2001}]},
+  {id:114,name:"Teddy Sheringham",country:"England",rating:83,pos:"ST",clubs:[{name:"Tottenham",from:1992,to:1997},{name:"Man Utd",from:1997,to:2001}]},
+  {id:115,name:"David Seaman",country:"England",rating:85,pos:"GK",clubs:[{name:"Arsenal",from:1990,to:2003}]},
+  {id:116,name:"Tony Adams",country:"England",rating:85,pos:"CB",clubs:[{name:"Arsenal",from:1983,to:2002}]},
+  {id:117,name:"Martin Keown",country:"England",rating:82,pos:"CB",clubs:[{name:"Arsenal",from:1986,to:2004}]},
+  {id:118,name:"Lee Dixon",country:"England",rating:81,pos:"RB",clubs:[{name:"Arsenal",from:1988,to:2002}]},
+  {id:119,name:"Nigel Winterburn",country:"England",rating:81,pos:"LB",clubs:[{name:"Arsenal",from:1987,to:2000}]},
+  {id:120,name:"Ian Wright",country:"England",rating:84,pos:"ST",clubs:[{name:"Arsenal",from:1991,to:1998}]}
+];
+
+const constraints = { bannedClubs: ["Liverpool"], bannedCountries: ["England"] };
+
+const formation = [
+  {id:"gk",pos:"GK",label:"GK"},
+  {id:"lb",pos:"LB",label:"LB"},
+  {id:"cb1",pos:"CB",label:"CB"},
+  {id:"cb2",pos:"CB",label:"CB"},
+  {id:"rb",pos:"RB",label:"RB"},
+  {id:"lm",pos:"LW",label:"LM"},
+  {id:"cm1",pos:"CM",label:"CM"},
+  {id:"cm2",pos:"CM",label:"CM"},
+  {id:"rm",pos:"RW",label:"RM"},
+  {id:"st1",pos:"ST",label:"ST"},
+  {id:"st2",pos:"ST",label:"ST"}
+];
+
+let team = [], lives = 3, score = 0;
+
+function yearsOverlap(aFrom, aTo, bFrom, bTo) {
+  return aFrom <= bTo && bFrom <= aTo;
+}
+
+function hasConnection(player, currentTeam) {
+  for (const entry of currentTeam) {
+    const existing = entry.player;
+    if (player.country === existing.country) return { type: "country", with: existing.name };
+    for (const pc of player.clubs) {
+      for (const ec of existing.clubs) {
+        if (pc.name === ec.name && yearsOverlap(pc.from, pc.to, ec.from, ec.to)) {
+          return { type: "club", with: existing.name, club: pc.name, years: `${Math.max(pc.from, ec.from)}–${Math.min(pc.to, ec.to)}` };
+        }
+      }
+    }
+  }
+  return null;
+}
+
+function isBanned(player) {
+  if (constraints.bannedClubs.some(c => player.clubs.some(cl => cl.name === c))) return "club ban";
+  if (constraints.bannedCountries.includes(player.country)) return "country ban";
+  return null;
+}
+
+function findSlot(player) {
+  let slot = formation.find(s => s.pos === player.pos && !team.some(t => t.slotId === s.id));
+  if (slot) return slot;
+  const flex = { DM: "CM", AM: "CM", LW: "LM", RW: "RM", RM: "RW" };
+  const mapped = flex[player.pos] || player.pos;
+  return formation.find(s => s.pos === mapped && !team.some(t => t.slotId === s.id));
+}
+
+function updateUI() {
+  document.getElementById("lives").textContent = lives;
+  document.getElementById("count").textContent = team.length;
+  document.getElementById("score").textContent = score;
+  document.getElementById("constraints").innerHTML =
+    `Today's bans: <span>${constraints.bannedClubs.join(", ") || "None"}</span> clubs • <span>${constraints.bannedCountries.join(", ") || "None"}</span> countries`;
+
+  const pitch = document.getElementById("pitch");
+  pitch.innerHTML = "";
+  [[0,1],[1,5],[5,9],[9,11]].forEach(([a,b]) => {
+    const row = document.createElement("div");
+    row.className = "formation-row";
+    formation.slice(a,b).forEach(slot => {
+      const filled = team.find(t => t.slotId === slot.id);
+      const div = document.createElement("div");
+      div.className = "slot" + (filled ? " filled" : "");
+      div.innerHTML = `<div class="pos-label">${slot.label}</div>`;
+      if (filled) {
+        div.innerHTML += `<div class="player-name">${filled.player.name}</div>`;
+        div.onclick = () => removePlayer(filled.player.id);
+        div.style.cursor = "pointer";
+      }
+      row.appendChild(div);
+    });
+    pitch.appendChild(row);
+  });
+}
+
+function showMessage(text, type = "info") {
+  const msg = document.getElementById("message");
+  msg.className = `message ${type}`;
+  msg.textContent = text;
+  setTimeout(() => { msg.textContent = ""; msg.className = ""; }, 3500);
+}
+
+function searchPlayers(q) {
+  const results = document.getElementById("results");
+  if (!q) { results.innerHTML = ""; return; }
+  const matches = players.filter(p =>
+    p.name.toLowerCase().includes(q.toLowerCase()) && !team.some(t => t.player.id === p.id)
+  ).slice(0, 10);
+  results.innerHTML = "";
+  matches.forEach(p => {
+    const div = document.createElement("div");
+    div.className = "result-item";
+    div.innerHTML = `<strong>${p.name}</strong> (${p.pos})<br><small>${p.country} • ${p.clubs.map(c => c.name).slice(0,3).join(", ")}</small>`;
+    div.onclick = () => addPlayer(p);
+    results.appendChild(div);
+  });
+}
+
+function addPlayer(player) {
+  document.getElementById("search").value = "";
+  document.getElementById("results").innerHTML = "";
+  if (team.length >= 11) return showMessage("Team is full", "error");
+  const ban = isBanned(player);
+  if (ban) return showMessage(`${player.name} is banned (${ban})`, "error");
+  const slot = findSlot(player);
+  if (!slot) return showMessage(`No open slot for ${player.pos}`, "error");
+  const conn = hasConnection(player, team);
+  if (conn) {
+    lives--;
+    const msg = conn.type === "country"
+      ? `Country link with ${conn.with}`
+      : `Overlapped at ${conn.club} (${conn.years}) with ${conn.with}`;
+    showMessage(msg, "error");
+    if (lives <= 0) { showMessage("Out of lives!", "error"); setTimeout(finishGame, 800); return; }
+    updateUI(); return;
+  }
+  team.push({ player, slotId: slot.id });
+  score += player.rating + lives * 3;
+  showMessage(`${player.name} added to ${slot.label}`, "success");
+  updateUI();
+}
+
+function removePlayer(id) {
+  team = team.filter(t => t.player.id !== id);
+  updateUI();
+  showMessage("Player removed", "info");
+}
+
+function finishGame() {
+  document.getElementById("game").classList.add("hidden");
+  document.getElementById("resultScreen").classList.remove("hidden");
+  const final = score + team.length * 15 + lives * 25;
+  document.getElementById("finalMessage").innerHTML =
+    `<p>${team.length}/11 players • ${lives} lives left</p><p>Final Score: <strong>${final}</strong></p>`;
+  document.getElementById("finalTeam").innerHTML = team.map(t => `<div>${t.player.name} (${t.player.pos})</div>`).join("");
+}
+
+function resetGame() {
+  team = []; lives = 3; score = 0;
+  document.getElementById("game").classList.remove("hidden");
+  document.getElementById("resultScreen").classList.add("hidden");
+  document.getElementById("search").value = "";
+  document.getElementById("results").innerHTML = "";
+  updateUI();
+}
+
+document.getElementById("search").addEventListener("input", e => searchPlayers(e.target.value));
+updateUI();
+</script>
+</body>
+</html>
